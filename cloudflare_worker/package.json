@@ -1,0 +1,29 @@
+{
+  "name": "movix-cloudflare-worker",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "MOVIX centralized REST API on Cloudflare Workers + Hono + D1 (SQLite) + Drizzle ORM",
+  "scripts": {
+    "dev": "wrangler dev --port 8787",
+    "types": "wrangler types",
+    "typecheck": "tsc --noEmit",
+    "deploy:dry-run": "wrangler deploy --dry-run",
+    "deploy": "wrangler deploy",
+    "db:migrate:local": "wrangler d1 migrations apply movix-db --local",
+    "db:migrate:remote": "wrangler d1 migrations apply movix-db --remote",
+    "db:seed:local": "node scripts/seed-local.mjs"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "drizzle-orm": "^0.38.4",
+    "hono": "^4.6.14",
+    "jose": "^5.9.6"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250109.0",
+    "@types/bcryptjs": "^2.4.6",
+    "typescript": "^5.7.2",
+    "wrangler": "^3.101.0"
+  }
+}

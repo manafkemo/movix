@@ -1,0 +1,17 @@
+# Local development variables for Wrangler (NEVER commit .dev.vars!)
+NODE_ENV=development
+CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173,http://tauri.localhost,tauri://localhost
+JWT_ACCESS_TTL=15m
+JWT_REFRESH_TTL=7d
+
+# Generate strong random secrets (min 32 chars):
+# node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
+JWT_ACCESS_SECRET=replace_with_a_strong_random_access_secret_min_32_chars
+JWT_REFRESH_SECRET=replace_with_a_strong_random_refresh_secret_min_32_chars
+
+# Local dev seed only (never hard-code production passwords)
+ALLOW_DEV_SEED=true
+SEED_ADMIN_FULL_NAME=مدير النظام المحلي
+SEED_ADMIN_EMAIL=admin@movix.local
+SEED_ADMIN_PHONE=770000000
+SEED_ADMIN_PASSWORD=

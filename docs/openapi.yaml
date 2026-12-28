@@ -1,0 +1,1267 @@
+openapi: 3.1.0
+info:
+  title: MOVIX Management API
+  version: 1.3.0-driver-app
+  description: |
+    Arabic-first delivery operations administration API shared with the Tauri v2 desktop app and the Flutter Movix Driver mobile app.
+    Driver auth uses an isolated JWT token boundary (type: driver-access) strictly scoped to each driver's own assigned orders and financial summary.
+    Order workflow policy: All orders received via WhatsApp are entered manually by employees; no WhatsApp API integration is planned.
+servers:
+  - url: http://localhost:3000/api/v1
+    description: Local development server
+
+tags:
+  - name: Health
+    description: Service and database health checks
+  - name: Authentication
+    description: Login, refresh token rotation, logout, and current profile
+  - name: Roles
+    description: Management role definitions
+  - name: Users
+    description: Management employee account administration (Super Administrator only)
+  - name: Audit Logs
+    description: Security and administrative audit trail (Super Administrator only)
+  - name: Drivers
+    description: Driver accounts, activation status, and active order workload
+  - name: Orders
+    description: Manual order entry, search/filtering, status updates, assignment, and dashboard stats
+  - name: Settings
+    description: Configurable default currency, delivery fee, and commission rates
+  - name: Finance
+    description: Real company revenue summary, driver balances, and cash settlements
+  - name: Reports
+    description: Operational, financial, and driver performance reports with UTF-8 BOM CSV export
+  - name: Driver Mobile App
+    description: Isolated JWT endpoints for the Movix Driver Flutter application
+
+paths:
+  /health:
+    get:
+      tags: [Health]
+      summary: Check API and database health
+      operationId: healthCheck
+      responses:
+        '200':
+          description: Service health status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+
+  /auth/login:
+    post:
+      tags: [Authentication]
+      summary: Authenticate with email and password
+      operationId: authLogin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Login successful; returns JWT access token, refresh token, and user profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Invalid credentials or deactivated account
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /auth/refresh:
+    post:
+      tags: [Authentication]
+      summary: Rotate refresh token and issue a new JWT token pair
+      operationId: authRefresh
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshTokenRequest'
+      responses:
+        '200':
+          description: New token pair and user profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '401':
+          description: Expired, invalid, or revoked refresh session
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /auth/logout:
+    post:
+      tags: [Authentication]
+      summary: Revoke current or all refresh sessions
+      operationId: authLogout
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LogoutRequest'
+      responses:
+        '200':
+          description: Logout completed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /auth/me:
+    get:
+      tags: [Authentication]
+      summary: Get the currently authenticated user profile
+      operationId: authMe
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Authenticated user profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfile'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /roles:
+    get:
+      tags: [Roles]
+      summary: List available management roles
+      operationId: listRoles
+      security:
+        - bearerAuth: []
+      description: "Allowed roles: SUPER_ADMIN, OPERATIONS_MANAGER"
+      responses:
+        '200':
+          description: List of roles
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/RoleSummary'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /users:
+    get:
+      tags: [Users]
+      summary: List management users (SUPER_ADMIN only)
+      operationId: listUsers
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: search
+          in: query
+          schema: { type: string }
+        - name: roleCode
+          in: query
+          schema: { $ref: '#/components/schemas/RoleCode' }
+        - name: isActive
+          in: query
+          schema: { type: boolean }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        '200':
+          description: Paginated users list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedUsersResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+    post:
+      tags: [Users]
+      summary: Create a new employee account (SUPER_ADMIN only)
+      operationId: createUser
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateUserRequest'
+      responses:
+        '201':
+          description: Created user profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfile'
+        '409':
+          description: Duplicate email or phone
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /users/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [Users]
+      summary: Get a single user by UUID (SUPER_ADMIN only)
+      operationId: getUser
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: User profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfile'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    patch:
+      tags: [Users]
+      summary: Update user details or role (SUPER_ADMIN only)
+      operationId: updateUser
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateUserRequest'
+      responses:
+        '200':
+          description: Updated user profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfile'
+
+  /users/{id}/status:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    patch:
+      tags: [Users]
+      summary: Activate or deactivate a user account (SUPER_ADMIN only)
+      operationId: updateUserStatus
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateUserStatusRequest'
+      responses:
+        '200':
+          description: Updated user profile (deactivation revokes all active refresh sessions)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfile'
+
+  /audit-logs:
+    get:
+      tags: [Audit Logs]
+      summary: List audit logs (SUPER_ADMIN only)
+      operationId: listAuditLogs
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: action
+          in: query
+          schema: { $ref: '#/components/schemas/AuditAction' }
+        - name: entityType
+          in: query
+          schema: { type: string }
+        - name: actorUserId
+          in: query
+          schema: { type: string, format: uuid }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        '200':
+          description: Paginated audit log records
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedAuditLogsResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /drivers:
+    get:
+      tags: [Drivers]
+      summary: List drivers with workload counts
+      operationId: listDrivers
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: search, in: query, schema: { type: string } }
+        - { name: employmentStatus, in: query, schema: { $ref: '#/components/schemas/DriverEmploymentStatus' } }
+        - { name: isActive, in: query, schema: { type: boolean } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200':
+          description: Paginated driver list with workload
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedDriversResponse'
+    post:
+      tags: [Drivers]
+      summary: Create a new driver (SUPER_ADMIN, OPERATIONS_MANAGER)
+      operationId: createDriver
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateDriverRequest'
+      responses:
+        '201':
+          description: Created driver
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Driver'
+
+  /drivers/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Drivers]
+      summary: Get driver details and workload summary
+      operationId: getDriver
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Driver profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Driver'
+    patch:
+      tags: [Drivers]
+      summary: Update driver info (SUPER_ADMIN, OPERATIONS_MANAGER)
+      operationId: updateDriver
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateDriverRequest'
+      responses:
+        '200':
+          description: Updated driver
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Driver'
+
+  /drivers/{id}/status:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      tags: [Drivers]
+      summary: Activate or deactivate driver (SUPER_ADMIN, OPERATIONS_MANAGER)
+      operationId: updateDriverStatus
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateUserStatusRequest'
+      responses:
+        '200':
+          description: Updated driver status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Driver'
+
+  /orders/stats:
+    get:
+      tags: [Orders]
+      summary: Get real dashboard counts for orders and drivers
+      operationId: getOrderStats
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Aggregated operational counts
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DashboardStats'
+
+  /orders:
+    get:
+      tags: [Orders]
+      summary: Search and filter orders
+      operationId: listOrders
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: search, in: query, schema: { type: string } }
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/OrderStatus' } }
+        - { name: driverId, in: query, schema: { type: string, format: uuid } }
+        - { name: paymentStatus, in: query, schema: { $ref: '#/components/schemas/PaymentStatus' } }
+        - { name: dateFrom, in: query, schema: { type: string, format: date } }
+        - { name: dateTo, in: query, schema: { type: string, format: date } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200':
+          description: Paginated orders list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedOrdersResponse'
+    post:
+      tags: [Orders]
+      summary: Manually create an order received via WhatsApp
+      operationId: createOrder
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateOrderRequest'
+      responses:
+        '201':
+          description: Created order
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+
+  /orders/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Orders]
+      summary: Get single order details
+      operationId: getOrder
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Order details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+    patch:
+      tags: [Orders]
+      summary: Update order details and configurable commissions
+      operationId: updateOrder
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateOrderRequest'
+      responses:
+        '200':
+          description: Updated order
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+
+  /orders/{id}/status:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      tags: [Orders]
+      summary: Update order delivery status
+      operationId: updateOrderStatus
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { $ref: '#/components/schemas/OrderStatus' }
+      responses:
+        '200':
+          description: Updated order
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+
+  /orders/{id}/assign:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      tags: [Orders]
+      summary: Assign, reassign, or unassign a driver (SUPER_ADMIN, OPERATIONS_MANAGER)
+      operationId: assignOrderDriver
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                driverId: { type: ['string', 'null'], format: uuid }
+      responses:
+        '200':
+          description: Updated order assignment
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+
+  /settings:
+    get:
+      tags: [Settings]
+      summary: Get default currency and commission settings
+      operationId: getSettings
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Current system settings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SystemSetting'
+    patch:
+      tags: [Settings]
+      summary: Update default currency and commission settings (SUPER_ADMIN only)
+      operationId: updateSettings
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateSystemSettingRequest'
+      responses:
+        '200':
+          description: Updated settings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SystemSetting'
+
+  /finance/summary:
+    get:
+      tags: [Finance]
+      summary: Get company-wide financial summary
+      operationId: getFinanceSummary
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Real company financial summary
+          content:
+            application/json:
+              schema: { type: object }
+
+  /finance/drivers:
+    get:
+      tags: [Finance]
+      summary: Get per-driver financial balances
+      operationId: getDriverBalances
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Driver balances list
+          content:
+            application/json:
+              schema: { type: object }
+
+  /finance/settlements:
+    get:
+      tags: [Finance]
+      summary: List cash settlement history
+      operationId: listSettlements
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: driverId, in: query, schema: { type: string, format: uuid } }
+        - { name: dateFrom, in: query, schema: { type: string, format: date } }
+        - { name: dateTo, in: query, schema: { type: string, format: date } }
+        - { name: page, in: query, schema: { type: integer, default: 1 } }
+        - { name: limit, in: query, schema: { type: integer, default: 20 } }
+      responses:
+        '200':
+          description: Paginated settlements
+          content:
+            application/json:
+              schema: { type: object }
+    post:
+      tags: [Finance]
+      summary: Record a driver cash settlement (SUPER_ADMIN, ACCOUNTANT)
+      operationId: recordSettlement
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [driverId, amountSubmitted]
+              properties:
+                driverId: { type: string, format: uuid }
+                amountSubmitted: { type: number, minimum: 0.01 }
+                settlementDate: { type: string, format: date-time }
+                notes: { type: string }
+      responses:
+        '201':
+          description: Recorded settlement
+          content:
+            application/json:
+              schema: { type: object }
+
+  /reports/operational:
+    get:
+      tags: [Reports]
+      summary: Operational report grouped by daily/weekly/monthly period
+      operationId: getOperationalReport
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: period, in: query, schema: { type: string, enum: [daily, weekly, monthly], default: daily } }
+        - { name: dateFrom, in: query, schema: { type: string, format: date } }
+        - { name: dateTo, in: query, schema: { type: string, format: date } }
+      responses:
+        '200':
+          description: Operational report data
+          content:
+            application/json:
+              schema: { type: object }
+
+  /reports/financial:
+    get:
+      tags: [Reports]
+      summary: Financial report (SUPER_ADMIN, ACCOUNTANT)
+      operationId: getFinancialReport
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: period, in: query, schema: { type: string, enum: [daily, weekly, monthly], default: daily } }
+        - { name: dateFrom, in: query, schema: { type: string, format: date } }
+        - { name: dateTo, in: query, schema: { type: string, format: date } }
+      responses:
+        '200':
+          description: Financial report data
+          content:
+            application/json:
+              schema: { type: object }
+
+  /reports/drivers:
+    get:
+      tags: [Reports]
+      summary: Driver performance report
+      operationId: getDriverPerformanceReport
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: dateFrom, in: query, schema: { type: string, format: date } }
+        - { name: dateTo, in: query, schema: { type: string, format: date } }
+      responses:
+        '200':
+          description: Driver performance metrics
+          content:
+            application/json:
+              schema: { type: object }
+
+  /reports/export:
+    get:
+      tags: [Reports]
+      summary: Export report as UTF-8 BOM CSV (Excel-friendly Arabic support)
+      operationId: exportReportCsv
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: type, in: query, required: true, schema: { type: string, enum: [operational, financial, drivers] } }
+        - { name: period, in: query, schema: { type: string, enum: [daily, weekly, monthly], default: daily } }
+        - { name: dateFrom, in: query, schema: { type: string, format: date } }
+        - { name: dateTo, in: query, schema: { type: string, format: date } }
+      responses:
+        '200':
+          description: CSV file stream with UTF-8 BOM
+          content:
+            text/csv:
+              schema: { type: string }
+
+  /drivers/{id}/password:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      tags: [Drivers]
+      summary: Set or reset a driver mobile app login password (SUPER_ADMIN, OPERATIONS_MANAGER)
+      operationId: setDriverPassword
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                password: { type: string, minLength: 8 }
+      responses:
+        '200':
+          description: Password updated
+
+  /driver-app/auth/login:
+    post:
+      tags: [Driver Mobile App]
+      summary: Driver mobile app login (phone + password)
+      operationId: driverLogin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone, password]
+              properties:
+                phone: { type: string }
+                password: { type: string, minLength: 8 }
+      responses:
+        '200':
+          description: Driver access token and profile
+
+  /driver-app/me:
+    get:
+      tags: [Driver Mobile App]
+      summary: Get current authenticated driver profile
+      operationId: driverMe
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Driver profile
+
+  /driver-app/dashboard:
+    get:
+      tags: [Driver Mobile App]
+      summary: Get real dashboard counts and earnings for authenticated driver
+      operationId: driverDashboard
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Driver dashboard summary
+
+  /driver-app/orders:
+    get:
+      tags: [Driver Mobile App]
+      summary: List only orders assigned to the authenticated driver
+      operationId: driverListOrders
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: search, in: query, schema: { type: string } }
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/OrderStatus' } }
+        - { name: dateFrom, in: query, schema: { type: string, format: date } }
+        - { name: dateTo, in: query, schema: { type: string, format: date } }
+        - { name: page, in: query, schema: { type: integer, default: 1 } }
+        - { name: limit, in: query, schema: { type: integer, default: 25 } }
+      responses:
+        '200':
+          description: Paginated list of driver orders
+
+  /driver-app/orders/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Driver Mobile App]
+      summary: Get single assigned order details
+      operationId: driverGetOrder
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Order details
+
+  /driver-app/orders/{id}/status:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      tags: [Driver Mobile App]
+      summary: Update assigned order status (8-step driver workflow)
+      operationId: driverUpdateOrderStatus
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { $ref: '#/components/schemas/OrderStatus' }
+                deliveryNote: { type: string }
+      responses:
+        '200':
+          description: Updated order
+
+  /driver-app/finance:
+    get:
+      tags: [Driver Mobile App]
+      summary: Get authenticated driver financial summary and settlement history
+      operationId: driverFinance
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Driver finance summary
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    RoleCode:
+      type: string
+      enum:
+        - SUPER_ADMIN
+        - OPERATIONS_MANAGER
+        - ORDER_ENTRY
+        - ACCOUNTANT
+
+    AuditAction:
+      type: string
+      enum:
+        - LOGIN_SUCCESS
+        - LOGIN_FAILED
+        - LOGOUT
+        - TOKEN_REFRESHED
+        - USER_CREATED
+        - USER_UPDATED
+        - ROLE_CHANGED
+        - USER_ACTIVATED
+        - USER_DEACTIVATED
+        - DRIVER_CREATED
+        - DRIVER_UPDATED
+        - DRIVER_ACTIVATED
+        - DRIVER_DEACTIVATED
+        - ORDER_CREATED
+        - ORDER_UPDATED
+        - ORDER_STATUS_CHANGED
+        - ORDER_ASSIGNED
+        - ORDER_REASSIGNED
+        - ORDER_UNASSIGNED
+        - SETTLEMENT_RECORDED
+        - SETTINGS_UPDATED
+
+    SystemSetting:
+      type: object
+      required: [id, key, currency, defaultDeliveryFee, defaultDriverCommission, defaultCompanyCommission]
+      properties:
+        id: { type: string, format: uuid }
+        key: { type: string }
+        currency: { type: string, example: 'YER' }
+        defaultDeliveryFee: { type: number }
+        defaultDriverCommission: { type: number }
+        defaultCompanyCommission: { type: number }
+        updatedAt: { type: string, format: date-time }
+
+    UpdateSystemSettingRequest:
+      type: object
+      properties:
+        currency: { type: string }
+        defaultDeliveryFee: { type: number, minimum: 0 }
+        defaultDriverCommission: { type: number, minimum: 0 }
+        defaultCompanyCommission: { type: number, minimum: 0 }
+
+    DriverEmploymentStatus:
+      type: string
+      enum: [ACTIVE, ON_LEAVE, SUSPENDED, INACTIVE]
+
+    OrderStatus:
+      type: string
+      enum:
+        - NEW
+        - PENDING
+        - ASSIGNED
+        - ACCEPTED
+        - ON_THE_WAY_TO_PICKUP
+        - PICKED_UP
+        - ON_THE_WAY_TO_CUSTOMER
+        - ON_THE_WAY
+        - DELIVERED
+        - FAILED
+        - CANCELLED
+        - RETURNED
+
+    PaymentMethod:
+      type: string
+      enum: [CASH_ON_DELIVERY, PREPAID, BANK_TRANSFER, OTHER]
+
+    PaymentStatus:
+      type: string
+      enum: [PENDING, COLLECTED, SETTLED, WAIVED]
+
+    Driver:
+      type: object
+      required: [id, fullName, phone, isActive, employmentStatus, workload]
+      properties:
+        id: { type: string, format: uuid }
+        fullName: { type: string }
+        phone: { type: string }
+        isActive: { type: boolean }
+        employmentStatus: { $ref: '#/components/schemas/DriverEmploymentStatus' }
+        notes: { type: ['string', 'null'] }
+        workload:
+          type: object
+          properties:
+            totalOrders: { type: integer }
+            activeOrders: { type: integer }
+            deliveredOrders: { type: integer }
+
+    CreateDriverRequest:
+      type: object
+      required: [fullName, phone]
+      properties:
+        fullName: { type: string, minLength: 2 }
+        phone: { type: string, minLength: 6 }
+        employmentStatus: { $ref: '#/components/schemas/DriverEmploymentStatus' }
+        notes: { type: string }
+
+    UpdateDriverRequest:
+      type: object
+      properties:
+        fullName: { type: string, minLength: 2 }
+        phone: { type: string, minLength: 6 }
+        employmentStatus: { $ref: '#/components/schemas/DriverEmploymentStatus' }
+        notes: { type: string }
+
+    PaginatedDriversResponse:
+      type: object
+      required: [items, pagination]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Driver' }
+        pagination: { $ref: '#/components/schemas/PaginationMeta' }
+
+    Order:
+      type: object
+      required:
+        - id
+        - orderCode
+        - customerName
+        - customerPhone
+        - storeName
+        - pickupAddress
+        - deliveryAddress
+        - category
+        - deliveryFee
+        - driverCommission
+        - companyCommission
+        - paymentMethod
+        - paymentStatus
+        - status
+      properties:
+        id: { type: string, format: uuid }
+        orderCode: { type: string }
+        customerName: { type: string }
+        customerPhone: { type: string }
+        customerNotes: { type: ['string', 'null'] }
+        storeName: { type: string }
+        storePhone: { type: ['string', 'null'] }
+        pickupAddress: { type: string }
+        deliveryAddress: { type: string }
+        deliveryInstructions: { type: ['string', 'null'] }
+        category: { type: string }
+        deliveryFee: { type: number }
+        driverCommission: { type: number }
+        companyCommission: { type: number }
+        paymentMethod: { $ref: '#/components/schemas/PaymentMethod' }
+        paymentStatus: { $ref: '#/components/schemas/PaymentStatus' }
+        status: { $ref: '#/components/schemas/OrderStatus' }
+        assignedDriverId: { type: ['string', 'null'], format: uuid }
+        createdByUserId: { type: string, format: uuid }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    CreateOrderRequest:
+      type: object
+      required:
+        - customerName
+        - customerPhone
+        - storeName
+        - pickupAddress
+        - deliveryAddress
+        - category
+        - deliveryFee
+        - driverCommission
+        - companyCommission
+      properties:
+        customerName: { type: string }
+        customerPhone: { type: string }
+        customerNotes: { type: string }
+        storeName: { type: string }
+        storePhone: { type: string }
+        pickupAddress: { type: string }
+        deliveryAddress: { type: string }
+        deliveryInstructions: { type: string }
+        category: { type: string }
+        deliveryFee: { type: number, minimum: 0 }
+        driverCommission: { type: number, minimum: 0 }
+        companyCommission: { type: number, minimum: 0 }
+        paymentMethod: { $ref: '#/components/schemas/PaymentMethod' }
+        paymentStatus: { $ref: '#/components/schemas/PaymentStatus' }
+        assignedDriverId: { type: string, format: uuid }
+
+    UpdateOrderRequest:
+      type: object
+      properties:
+        customerName: { type: string }
+        customerPhone: { type: string }
+        customerNotes: { type: string }
+        storeName: { type: string }
+        storePhone: { type: string }
+        pickupAddress: { type: string }
+        deliveryAddress: { type: string }
+        deliveryInstructions: { type: string }
+        category: { type: string }
+        deliveryFee: { type: number, minimum: 0 }
+        driverCommission: { type: number, minimum: 0 }
+        companyCommission: { type: number, minimum: 0 }
+        paymentMethod: { $ref: '#/components/schemas/PaymentMethod' }
+        paymentStatus: { $ref: '#/components/schemas/PaymentStatus' }
+
+    PaginatedOrdersResponse:
+      type: object
+      required: [items, pagination]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Order' }
+        pagination: { $ref: '#/components/schemas/PaginationMeta' }
+
+    DashboardStats:
+      type: object
+      required: [orders, drivers]
+      properties:
+        orders:
+          type: object
+          properties:
+            total: { type: integer }
+            new: { type: integer }
+            pending: { type: integer }
+            inProgress: { type: integer }
+            delivered: { type: integer }
+            failed: { type: integer }
+            cancelled: { type: integer }
+            returned: { type: integer }
+        drivers:
+          type: object
+          properties:
+            total: { type: integer }
+            active: { type: integer }
+            withActiveOrders: { type: integer }
+
+    HealthResponse:
+      type: object
+      required: [status, service, database, timestamp]
+      properties:
+        status: { type: string, enum: [ok, degraded] }
+        service: { type: string }
+        database: { type: string, enum: [up, down] }
+        timestamp: { type: string, format: date-time }
+
+    RoleSummary:
+      type: object
+      required: [code, nameAr, nameEn]
+      properties:
+        id: { type: string, format: uuid }
+        code: { $ref: '#/components/schemas/RoleCode' }
+        nameAr: { type: string }
+        nameEn: { type: string }
+        description: { type: ['string', 'null'] }
+        _count:
+          type: object
+          properties:
+            users: { type: integer }
+
+    UserProfile:
+      type: object
+      required: [id, fullName, email, isActive, role]
+      properties:
+        id: { type: string, format: uuid }
+        fullName: { type: string }
+        email: { type: string, format: email }
+        phone: { type: ['string', 'null'] }
+        isActive: { type: boolean }
+        lastLoginAt: { type: ['string', 'null'], format: date-time }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        role: { $ref: '#/components/schemas/RoleSummary' }
+
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string, minLength: 8 }
+
+    RefreshTokenRequest:
+      type: object
+      required: [refreshToken]
+      properties:
+        refreshToken: { type: string }
+
+    LogoutRequest:
+      type: object
+      properties:
+        refreshToken: { type: string }
+        allSessions: { type: boolean, default: false }
+
+    AuthResponse:
+      type: object
+      required: [user, accessToken, refreshToken, tokenType, expiresIn]
+      properties:
+        user: { $ref: '#/components/schemas/UserProfile' }
+        accessToken: { type: string }
+        refreshToken: { type: string }
+        tokenType: { type: string, enum: [Bearer] }
+        expiresIn: { type: string, example: '15m' }
+
+    CreateUserRequest:
+      type: object
+      required: [fullName, email, password, roleCode]
+      properties:
+        fullName: { type: string, minLength: 2 }
+        email: { type: string, format: email }
+        phone: { type: string }
+        password: { type: string, minLength: 10 }
+        roleCode: { $ref: '#/components/schemas/RoleCode' }
+
+    UpdateUserRequest:
+      type: object
+      properties:
+        fullName: { type: string, minLength: 2 }
+        phone: { type: string }
+        roleCode: { $ref: '#/components/schemas/RoleCode' }
+
+    UpdateUserStatusRequest:
+      type: object
+      required: [isActive]
+      properties:
+        isActive: { type: boolean }
+
+    PaginationMeta:
+      type: object
+      required: [page, limit, total, totalPages]
+      properties:
+        page: { type: integer }
+        limit: { type: integer }
+        total: { type: integer }
+        totalPages: { type: integer }
+
+    PaginatedUsersResponse:
+      type: object
+      required: [items, pagination]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/UserProfile' }
+        pagination: { $ref: '#/components/schemas/PaginationMeta' }
+
+    AuditLogItem:
+      type: object
+      required: [id, action, entityType, summary, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        actorUserId: { type: ['string', 'null'], format: uuid }
+        action: { $ref: '#/components/schemas/AuditAction' }
+        entityType: { type: string }
+        entityId: { type: ['string', 'null'] }
+        summary: { type: string }
+        metadata: { type: ['object', 'null'] }
+        ipAddress: { type: ['string', 'null'] }
+        userAgent: { type: ['string', 'null'] }
+        createdAt: { type: string, format: date-time }
+
+    PaginatedAuditLogsResponse:
+      type: object
+      required: [items, pagination]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/AuditLogItem' }
+        pagination: { $ref: '#/components/schemas/PaginationMeta' }
+
+    ErrorResponse:
+      type: object
+      required: [statusCode, error, message, timestamp]
+      properties:
+        statusCode: { type: integer }
+        error: { type: string }
+        message:
+          oneOf:
+            - type: string
+            - type: array
+              items: { type: string }
+        path: { type: string }
+        timestamp: { type: string, format: date-time }

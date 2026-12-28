@@ -1,0 +1,248 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum RoleCode {
+  SUPER_ADMIN
+  OPERATIONS_MANAGER
+  ORDER_ENTRY
+  ACCOUNTANT
+}
+
+enum AuditAction {
+  LOGIN_SUCCESS
+  LOGIN_FAILED
+  LOGOUT
+  TOKEN_REFRESHED
+  USER_CREATED
+  USER_UPDATED
+  ROLE_CHANGED
+  USER_ACTIVATED
+  USER_DEACTIVATED
+  DRIVER_CREATED
+  DRIVER_UPDATED
+  DRIVER_ACTIVATED
+  DRIVER_DEACTIVATED
+  ORDER_CREATED
+  ORDER_UPDATED
+  ORDER_STATUS_CHANGED
+  ORDER_ASSIGNED
+  ORDER_REASSIGNED
+  ORDER_UNASSIGNED
+  SETTLEMENT_RECORDED
+  SETTINGS_UPDATED
+  DRIVER_LOGIN_SUCCESS
+  DRIVER_LOGIN_FAILED
+  DRIVER_PASSWORD_SET
+  DRIVER_ORDER_STATUS_CHANGED
+}
+
+enum DriverEmploymentStatus {
+  ACTIVE
+  ON_LEAVE
+  SUSPENDED
+  INACTIVE
+}
+
+enum OrderStatus {
+  NEW
+  PENDING
+  ASSIGNED
+  ACCEPTED
+  ON_THE_WAY_TO_PICKUP
+  PICKED_UP
+  ON_THE_WAY_TO_CUSTOMER
+  ON_THE_WAY
+  DELIVERED
+  FAILED
+  CANCELLED
+  RETURNED
+}
+
+enum PaymentMethod {
+  CASH_ON_DELIVERY
+  PREPAID
+  BANK_TRANSFER
+  OTHER
+}
+
+enum PaymentStatus {
+  PENDING
+  COLLECTED
+  SETTLED
+  WAIVED
+}
+
+model Role {
+  id          String   @id @default(uuid()) @db.Uuid
+  code        RoleCode @unique
+  nameAr      String   @map("name_ar") @db.VarChar(120)
+  nameEn      String   @map("name_en") @db.VarChar(120)
+  description String?  @db.VarChar(255)
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  users User[]
+
+  @@map("roles")
+}
+
+model User {
+  id           String    @id @default(uuid()) @db.Uuid
+  fullName     String    @map("full_name") @db.VarChar(150)
+  email        String    @unique @db.VarChar(180)
+  phone        String?   @unique @db.VarChar(30)
+  passwordHash String    @map("password_hash") @db.VarChar(255)
+  isActive     Boolean   @default(true) @map("is_active")
+  roleId       String    @map("role_id") @db.Uuid
+  lastLoginAt  DateTime? @map("last_login_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  role            Role             @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  refreshSessions    RefreshSession[]
+  auditLogs          AuditLog[]         @relation("AuditActor")
+  createdOrders      Order[]            @relation("OrderCreator")
+  recordedSettlements DriverSettlement[] @relation("SettlementRecorder")
+  updatedSettings    SystemSetting[]    @relation("SettingsUpdater")
+
+  @@index([roleId])
+  @@index([isActive])
+  @@map("users")
+}
+
+model RefreshSession {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  tokenHash String    @unique @map("token_hash") @db.VarChar(64)
+  userAgent String?   @map("user_agent") @db.VarChar(255)
+  ipAddress String?   @map("ip_address") @db.VarChar(64)
+  expiresAt DateTime  @map("expires_at")
+  revokedAt DateTime? @map("revoked_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("refresh_sessions")
+}
+
+model AuditLog {
+  id          String      @id @default(uuid()) @db.Uuid
+  actorUserId String?     @map("actor_user_id") @db.Uuid
+  action      AuditAction
+  entityType  String      @map("entity_type") @db.VarChar(80)
+  entityId    String?     @map("entity_id") @db.VarChar(100)
+  summary     String      @db.VarChar(255)
+  metadata    Json?       @db.JsonB
+  ipAddress   String?     @map("ip_address") @db.VarChar(64)
+  userAgent   String?     @map("user_agent") @db.VarChar(255)
+  createdAt   DateTime    @default(now()) @map("created_at")
+
+  actor User? @relation("AuditActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([actorUserId])
+  @@index([action])
+  @@index([entityType, entityId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+model Driver {
+  id               String                 @id @default(uuid()) @db.Uuid
+  fullName         String                 @map("full_name") @db.VarChar(150)
+  phone            String                 @unique @db.VarChar(30)
+  isActive         Boolean                @default(true) @map("is_active")
+  employmentStatus DriverEmploymentStatus @default(ACTIVE) @map("employment_status")
+  passwordHash     String?                @map("password_hash") @db.VarChar(255)
+  lastLoginAt      DateTime?              @map("last_login_at")
+  notes            String?                @db.Text
+  createdAt        DateTime               @default(now()) @map("created_at")
+  updatedAt        DateTime               @updatedAt @map("updated_at")
+
+  orders      Order[]
+  settlements DriverSettlement[]
+
+  @@index([isActive])
+  @@index([employmentStatus])
+  @@map("drivers")
+}
+
+model Order {
+  id                   String        @id @default(uuid()) @db.Uuid
+  orderCode            String        @unique @map("order_code") @db.VarChar(40)
+  customerName         String        @map("customer_name") @db.VarChar(150)
+  customerPhone        String        @map("customer_phone") @db.VarChar(30)
+  customerNotes        String?       @map("customer_notes") @db.Text
+  storeName            String        @map("store_name") @db.VarChar(150)
+  storePhone           String?       @map("store_phone") @db.VarChar(30)
+  pickupAddress        String        @map("pickup_address") @db.VarChar(300)
+  deliveryAddress      String        @map("delivery_address") @db.VarChar(300)
+  deliveryInstructions String?       @map("delivery_instructions") @db.Text
+  category             String        @db.VarChar(80)
+  deliveryFee          Decimal       @map("delivery_fee") @db.Decimal(12, 2)
+  driverCommission     Decimal       @map("driver_commission") @db.Decimal(12, 2)
+  companyCommission    Decimal       @map("company_commission") @db.Decimal(12, 2)
+  paymentMethod        PaymentMethod @default(CASH_ON_DELIVERY) @map("payment_method")
+  paymentStatus        PaymentStatus @default(PENDING) @map("payment_status")
+  status               OrderStatus   @default(NEW)
+  assignedDriverId     String?       @map("assigned_driver_id") @db.Uuid
+  createdByUserId      String        @map("created_by_user_id") @db.Uuid
+  assignedAt           DateTime?     @map("assigned_at")
+  deliveredAt          DateTime?     @map("delivered_at")
+  createdAt            DateTime      @default(now()) @map("created_at")
+  updatedAt            DateTime      @updatedAt @map("updated_at")
+
+  assignedDriver Driver? @relation(fields: [assignedDriverId], references: [id], onDelete: SetNull)
+  createdBy      User    @relation("OrderCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
+
+  @@index([status])
+  @@index([assignedDriverId])
+  @@index([createdByUserId])
+  @@index([createdAt])
+  @@index([customerPhone])
+  @@map("orders")
+}
+
+model SystemSetting {
+  id                       String   @id @default(uuid()) @db.Uuid
+  key                      String   @unique @db.VarChar(50)
+  currency                 String   @default("YER") @db.VarChar(10)
+  defaultDeliveryFee       Decimal  @default(1000) @map("default_delivery_fee") @db.Decimal(12, 2)
+  defaultDriverCommission  Decimal  @default(700) @map("default_driver_commission") @db.Decimal(12, 2)
+  defaultCompanyCommission Decimal  @default(300) @map("default_company_commission") @db.Decimal(12, 2)
+  updatedByUserId          String?  @map("updated_by_user_id") @db.Uuid
+  createdAt                DateTime @default(now()) @map("created_at")
+  updatedAt                DateTime @updatedAt @map("updated_at")
+
+  updatedBy User? @relation("SettingsUpdater", fields: [updatedByUserId], references: [id], onDelete: SetNull)
+
+  @@map("system_settings")
+}
+
+model DriverSettlement {
+  id                     String   @id @default(uuid()) @db.Uuid
+  driverId               String   @map("driver_id") @db.Uuid
+  amountCollected        Decimal  @map("amount_collected") @db.Decimal(12, 2)
+  amountSubmitted        Decimal  @map("amount_submitted") @db.Decimal(12, 2)
+  driverCommissionEarned Decimal  @map("driver_commission_earned") @db.Decimal(12, 2)
+  remainingBalance       Decimal  @map("remaining_balance") @db.Decimal(12, 2)
+  notes                  String?  @db.Text
+  recordedByUserId       String   @map("recorded_by_user_id") @db.Uuid
+  settlementDate         DateTime @default(now()) @map("settlement_date")
+  createdAt              DateTime @default(now()) @map("created_at")
+
+  driver     Driver @relation(fields: [driverId], references: [id], onDelete: Restrict)
+  recordedBy User   @relation("SettlementRecorder", fields: [recordedByUserId], references: [id], onDelete: Restrict)
+
+  @@index([driverId])
+  @@index([recordedByUserId])
+  @@index([settlementDate])
+  @@map("driver_settlements")
+}
