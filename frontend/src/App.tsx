@@ -1,6 +1,7 @@
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { AppLayout } from './components/layout/AppLayout';
 import { ProtectedRoute } from './components/ProtectedRoute';
+import { UpdateDialog } from './components/UpdateDialog';
 import { AuthProvider } from './context/AuthContext';
 import { AuditLogsPage } from './pages/AuditLogsPage';
 import { DashboardPage } from './pages/DashboardPage';
@@ -32,6 +33,7 @@ function ProtectedShell({
 export function App() {
   return (
     <AuthProvider>
+      <UpdateDialog />
       <BrowserRouter>
         <Routes>
           <Route path="/login" element={<LoginPage />} />

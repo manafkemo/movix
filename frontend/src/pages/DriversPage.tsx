@@ -1,6 +1,10 @@
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import {
   AlertCircle,
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  KeyRound,
   Pencil,
   Plus,
   RefreshCw,
@@ -25,6 +29,7 @@ export function DriversPage() {
   const [data, setData] = useState<PaginatedResponse<DriverItem> | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<DriverEmploymentStatus | ''>('');
   const [activeFilter, setActiveFilter] = useState<'' | 'true' | 'false'>('');
@@ -35,8 +40,17 @@ export function DriversPage() {
   const [phone, setPhone] = useState('');
   const [employmentStatus, setEmploymentStatus] = useState<DriverEmploymentStatus>('ACTIVE');
   const [notes, setNotes] = useState('');
+  const [initialPassword, setInitialPassword] = useState('');
+  const [showInitialPassword, setShowInitialPassword] = useState(false);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+
+  const [passwordDriver, setPasswordDriver] = useState<DriverItem | null>(null);
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [passwordSaving, setPasswordSaving] = useState(false);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
 
   const loadDrivers = useCallback(async () => {
     setLoading(true);
@@ -68,7 +82,10 @@ export function DriversPage() {
     setPhone('');
     setEmploymentStatus('ACTIVE');
     setNotes('');
+    setInitialPassword('');
+    setShowInitialPassword(false);
     setFormError(null);
+    setSuccess(null);
     setModalOpen(true);
   }
 
@@ -78,13 +95,32 @@ export function DriversPage() {
     setPhone(driver.phone);
     setEmploymentStatus(driver.employmentStatus);
     setNotes(driver.notes || '');
+    setInitialPassword('');
+    setShowInitialPassword(false);
     setFormError(null);
+    setSuccess(null);
     setModalOpen(true);
+  }
+
+  function openPasswordModal(driver: DriverItem) {
+    setPasswordDriver(driver);
+    setNewPassword('');
+    setConfirmPassword('');
+    setShowNewPassword(false);
+    setPasswordError(null);
+    setSuccess(null);
   }
 
   async function handleSave(event: FormEvent) {
     event.preventDefault();
     setFormError(null);
+    setSuccess(null);
+
+    if (!editingDriver && initialPassword && initialPassword.length < 8) {
+      setFormError('كلمة المرور الأولية يجب أن تكون 8 أحرف على الأقل.');
+      return;
+    }
+
     setSaving(true);
     try {
       const payload = {
@@ -99,11 +135,33 @@ export function DriversPage() {
           method: 'PATCH',
           body: JSON.stringify(payload),
         });
+        setSuccess(`تم تحديث بيانات السائق ${fullName.trim()} بنجاح.`);
       } else {
-        await apiRequest<DriverItem>('/drivers', {
+        const created = await apiRequest<DriverItem>('/drivers', {
           method: 'POST',
           body: JSON.stringify(payload),
         });
+
+        if (initialPassword) {
+          try {
+            await apiRequest<{ message: string }>(`/drivers/${created.id}/password`, {
+              method: 'PATCH',
+              body: JSON.stringify({ password: initialPassword }),
+            });
+            setSuccess(`تم إضافة السائق ${created.fullName} وتعيين كلمة المرور بنجاح.`);
+          } catch (pwErr) {
+            setModalOpen(false);
+            await loadDrivers();
+            setError(
+              pwErr instanceof ApiError
+                ? `تم إنشاء السائق ${created.fullName}، لكن تعذر تعيين كلمة المرور: ${pwErr.message}`
+                : `تم إنشاء السائق ${created.fullName}، لكن تعذر تعيين كلمة المرور. يمكنك تعيينها من زر «تعيين كلمة المرور».`,
+            );
+            return;
+          }
+        } else {
+          setSuccess(`تم إضافة السائق ${created.fullName} بنجاح.`);
+        }
       }
 
       setModalOpen(false);
@@ -112,6 +170,44 @@ export function DriversPage() {
       setFormError(err instanceof ApiError ? err.message : 'تعذر حفظ بيانات السائق.');
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleSetPassword(event: FormEvent) {
+    event.preventDefault();
+    if (!passwordDriver) return;
+    setPasswordError(null);
+    setSuccess(null);
+
+    if (newPassword.length < 8) {
+      setPasswordError('كلمة مرور السائق يجب أن تكون 8 أحرف على الأقل.');
+      return;
+    }
+
+    if (confirmPassword && newPassword !== confirmPassword) {
+      setPasswordError('تأكيد كلمة المرور غير مطابق.');
+      return;
+    }
+
+    setPasswordSaving(true);
+    try {
+      const response = await apiRequest<{ message?: string }>(
+        `/drivers/${passwordDriver.id}/password`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({ password: newPassword }),
+        },
+      );
+      setSuccess(
+        response?.message || `تم تعيين كلمة مرور السائق ${passwordDriver.fullName} بنجاح.`,
+      );
+      setPasswordDriver(null);
+      setNewPassword('');
+      setConfirmPassword('');
+    } catch (err) {
+      setPasswordError(err instanceof ApiError ? err.message : 'تعذر تعيين كلمة مرور السائق.');
+    } finally {
+      setPasswordSaving(false);
     }
   }
 
@@ -201,6 +297,16 @@ export function DriversPage() {
         >
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{error}</span>
+        </div>
+      )}
+
+      {success && (
+        <div
+          role="status"
+          className="flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800"
+        >
+          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{success}</span>
         </div>
       )}
 
@@ -304,6 +410,14 @@ export function DriversPage() {
                             >
                               <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                               <span>تعديل</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openPasswordModal(driver)}
+                              className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-amber-700 hover:bg-amber-50"
+                            >
+                              <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>تعيين كلمة المرور</span>
                             </button>
                             <button
                               type="button"
@@ -421,6 +535,45 @@ export function DriversPage() {
                 </div>
               </div>
 
+              {!editingDriver && (
+                <div>
+                  <label
+                    htmlFor="d-password"
+                    className="mb-1 block text-sm font-semibold text-slate-700"
+                  >
+                    كلمة مرور تطبيق السائق (اختياري)
+                  </label>
+                  <div className="relative">
+                    <input
+                      id="d-password"
+                      type={showInitialPassword ? 'text' : 'password'}
+                      minLength={8}
+                      dir="ltr"
+                      autoComplete="new-password"
+                      value={initialPassword}
+                      onChange={(e) => setInitialPassword(e.target.value)}
+                      placeholder="8 أحرف على الأقل"
+                      className="input-field pl-10 text-left"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowInitialPassword((prev) => !prev)}
+                      className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                      aria-label={showInitialPassword ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'}
+                    >
+                      {showInitialPassword ? (
+                        <EyeOff className="h-4 w-4" aria-hidden="true" />
+                      ) : (
+                        <Eye className="h-4 w-4" aria-hidden="true" />
+                      )}
+                    </button>
+                  </div>
+                  <p className="mt-1 text-xs text-slate-500">
+                    يمكنك تركها فارغة وتعيينها لاحقاً من زر «تعيين كلمة المرور».
+                  </p>
+                </div>
+              )}
+
               <div>
                 <label htmlFor="d-notes" className="mb-1 block text-sm font-semibold text-slate-700">
                   ملاحظات (اختياري)
@@ -444,6 +597,121 @@ export function DriversPage() {
                 </button>
                 <button type="submit" disabled={saving} className="btn-primary">
                   {saving ? 'جاري الحفظ...' : editingDriver ? 'حفظ التعديلات' : 'إضافة السائق'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Set / Reset Driver Password modal */}
+      {passwordDriver && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[1px]"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="driver-password-modal-title"
+        >
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+            <div className="mb-4 flex items-center justify-between">
+              <div>
+                <h3
+                  id="driver-password-modal-title"
+                  className="text-lg font-bold text-slate-900"
+                >
+                  تعيين كلمة مرور السائق
+                </h3>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  {passwordDriver.fullName} —{' '}
+                  <span dir="ltr">{passwordDriver.phone}</span>
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPasswordDriver(null)}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"
+                aria-label="إغلاق"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {passwordError && (
+              <div
+                role="alert"
+                className="mb-4 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-800"
+              >
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{passwordError}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleSetPassword} className="space-y-4">
+              <div>
+                <label
+                  htmlFor="dp-new"
+                  className="mb-1 block text-sm font-semibold text-slate-700"
+                >
+                  كلمة المرور الجديدة
+                </label>
+                <div className="relative">
+                  <input
+                    id="dp-new"
+                    type={showNewPassword ? 'text' : 'password'}
+                    required
+                    minLength={8}
+                    dir="ltr"
+                    autoComplete="new-password"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="8 أحرف على الأقل"
+                    className="input-field pl-10 text-left"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowNewPassword((prev) => !prev)}
+                    className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                    aria-label={showNewPassword ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'}
+                  >
+                    {showNewPassword ? (
+                      <EyeOff className="h-4 w-4" aria-hidden="true" />
+                    ) : (
+                      <Eye className="h-4 w-4" aria-hidden="true" />
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="dp-confirm"
+                  className="mb-1 block text-sm font-semibold text-slate-700"
+                >
+                  تأكيد كلمة المرور (اختياري)
+                </label>
+                <input
+                  id="dp-confirm"
+                  type={showNewPassword ? 'text' : 'password'}
+                  minLength={8}
+                  dir="ltr"
+                  autoComplete="new-password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  placeholder="أعد إدخال كلمة المرور"
+                  className="input-field text-left"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2.5 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setPasswordDriver(null)}
+                  className="btn-secondary"
+                >
+                  إلغاء
+                </button>
+                <button type="submit" disabled={passwordSaving} className="btn-primary">
+                  {passwordSaving ? 'جاري الحفظ...' : 'حفظ كلمة المرور'}
                 </button>
               </div>
             </form>

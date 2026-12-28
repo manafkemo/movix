@@ -18,7 +18,8 @@ const CLOUDSHELL_PREVIEW_RE = /^https:\/\/\d+-[a-z0-9-]+\.cloudshell\.dev$/i;
 function resolveAllowedOrigin(origin: string | undefined, corsOriginsEnv?: string): string {
   if (!origin) return '';
   const allowed = (
-    corsOriginsEnv || 'http://localhost:5173,http://127.0.0.1:5173,http://tauri.localhost,tauri://localhost'
+    corsOriginsEnv ||
+    'http://localhost:5173,http://127.0.0.1:5173,http://localhost:8080,http://127.0.0.1:8080,http://tauri.localhost,tauri://localhost'
   )
     .split(',')
     .map((s) => s.trim())

@@ -40,9 +40,9 @@ class _LoginScreenState extends State<LoginScreen> {
       );
     } on ApiException catch (e) {
       setState(() => _errorMessage = e.message);
-    } catch (_) {
+    } catch (e) {
       setState(() {
-        _errorMessage = 'تعذر الاتصال بالخادم. تحقق من اتصال الإنترنت أو إعداد API_BASE_URL.';
+        _errorMessage = 'تعذر الاتصال بالخادم: $e';
       });
     } finally {
       if (mounted) setState(() => _submitting = false);
