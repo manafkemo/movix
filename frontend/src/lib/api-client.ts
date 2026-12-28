@@ -14,7 +14,9 @@ const RAW_API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || 'http://localhost
 
 // In Vite dev mode, proxy requests same-origin through /api/v1 to avoid browser CORS / proxy-origin issues.
 const API_BASE_URL =
-  import.meta.env.DEV && RAW_API_BASE_URL.includes('movix-api.manafkemo.workers.dev')
+  import.meta.env.DEV &&
+  (RAW_API_BASE_URL.includes('movix.manafkemo.site') ||
+    RAW_API_BASE_URL.includes('movix-api.manafkemo.workers.dev'))
     ? '/api/v1'
     : RAW_API_BASE_URL;
 

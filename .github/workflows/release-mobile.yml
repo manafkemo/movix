@@ -44,7 +44,7 @@ jobs:
         working-directory: mobile
         run: |
           flutter build apk --release \
-            --dart-define=API_BASE_URL=https://movix-api.manafkemo.workers.dev/api/v1
+            --dart-define=API_BASE_URL=https://movix.manafkemo.site/api/v1
 
       - name: Rename APK artifact
         run: |

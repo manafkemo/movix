@@ -1,7 +1,7 @@
 name: movix_driver
 description: Movix Driver - Arabic-first RTL delivery driver mobile app (Phase 1)
 publish_to: 'none'
-version: 0.1.0+1
+version: 0.1.1+2
 
 environment:
   sdk: '>=3.4.0 <4.0.0'

@@ -24,7 +24,7 @@ export default defineConfig({
     },
     proxy: {
       '/api/v1': {
-        target: 'https://movix-api.manafkemo.workers.dev',
+        target: 'https://movix.manafkemo.site',
         changeOrigin: true,
         secure: true,
       },

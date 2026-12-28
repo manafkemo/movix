@@ -4,6 +4,13 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-12-28",
   "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "routes": [
+    {
+      "pattern": "movix.manafkemo.site",
+      "custom_domain": true
+    }
+  ],
   "observability": {
     "enabled": true
   },
