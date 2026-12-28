@@ -65,7 +65,8 @@ export function LoginPage() {
       if (error instanceof ApiError) {
         setErrorMessage(error.message);
       } else {
-        setErrorMessage('تعذر الاتصال بالخادم. تأكد من تشغيل الواجهة البرمجية ثم أعد المحاولة.');
+        const detail = error instanceof Error ? ` (${error.message})` : '';
+        setErrorMessage(`تعذر الاتصال بالخادم. تأكد من تشغيل الواجهة البرمجية ثم أعد المحاولة.${detail}`);
       }
     } finally {
       setSubmitting(false);

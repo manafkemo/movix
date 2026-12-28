@@ -7,10 +7,16 @@ import {
   setRefreshToken,
 } from './storage';
 
-const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000/api/v1').replace(
+const RAW_API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000/api/v1').replace(
   /\/$/,
   '',
 );
+
+// In Vite dev mode, proxy requests same-origin through /api/v1 to avoid browser CORS / proxy-origin issues.
+const API_BASE_URL =
+  import.meta.env.DEV && RAW_API_BASE_URL.includes('movix-api.manafkemo.workers.dev')
+    ? '/api/v1'
+    : RAW_API_BASE_URL;
 
 export class ApiError extends Error {
   readonly statusCode: number;

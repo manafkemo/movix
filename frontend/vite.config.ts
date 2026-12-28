@@ -22,6 +22,13 @@ export default defineConfig({
     watch: {
       ignored: ['**/src-tauri/**'],
     },
+    proxy: {
+      '/api/v1': {
+        target: 'https://movix-api.manafkemo.workers.dev',
+        changeOrigin: true,
+        secure: true,
+      },
+    },
   },
   envPrefix: ['VITE_', 'TAURI_ENV_*'],
 });
