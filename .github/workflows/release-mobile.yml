@@ -1,0 +1,63 @@
+name: Release Mobile (Flutter Android APK)
+
+on:
+  push:
+    tags:
+      - 'mobile-v*'
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: 'Release tag name (e.g. mobile-v0.1.0)'
+        required: true
+        default: 'mobile-v0.1.0'
+
+permissions:
+  contents: write
+
+jobs:
+  build-android:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Flutter (stable)
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Install Flutter dependencies
+        working-directory: mobile
+        run: flutter pub get
+
+      - name: Build release APK
+        working-directory: mobile
+        run: |
+          flutter build apk --release \
+            --dart-define=API_BASE_URL=https://movix-api.manafkemo.workers.dev/api/v1
+
+      - name: Rename APK artifact
+        run: |
+          RELEASE_TAG="${{ github.event.inputs.tag_name || github.ref_name }}"
+          echo "RELEASE_TAG=${RELEASE_TAG}" >> "$GITHUB_ENV"
+          cp mobile/build/app/outputs/flutter-apk/app-release.apk \
+            "movix-driver-${RELEASE_TAG}.apk"
+          ls -lh "movix-driver-${RELEASE_TAG}.apk"
+
+      - name: Upload APK to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          name: MOVIX Release ${{ env.RELEASE_TAG }}
+          generate_release_notes: true
+          files: movix-driver-${{ env.RELEASE_TAG }}.apk
