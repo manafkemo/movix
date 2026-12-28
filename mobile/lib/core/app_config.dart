@@ -8,6 +8,6 @@ class AppConfig {
   /// Never hard-code secrets or production tokens here.
   static const String apiBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'http://10.0.2.2:8787/api/v1',
+    defaultValue: 'https://movix-api.manafkemo.workers.dev/api/v1',
   );
 }
