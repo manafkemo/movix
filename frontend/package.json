@@ -1,6 +1,6 @@
 {
   "name": "movix-frontend",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "type": "module",
   "description": "MOVIX Management Arabic-first RTL Desktop App (Tauri v2 + React + Vite + Tailwind) - Phase 1",
